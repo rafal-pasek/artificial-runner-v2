@@ -131,6 +131,82 @@ async def upsert_plan_with_sessions(
             return dict(plan)
 
 
+async def upsert_single_session(
+    pool: asyncpg.Pool,
+    user_id: str,
+    week_start: date,
+    session: dict,
+) -> None:
+    """Insert or replace a single session without touching other sessions in the week."""
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            # Get or create plan for the week
+            plan = await conn.fetchrow(
+                """
+                INSERT INTO training_plans (user_id, week_start)
+                VALUES ($1, $2)
+                ON CONFLICT (user_id, week_start) DO UPDATE SET updated_at = now()
+                RETURNING *
+                """,
+                user_id,
+                week_start,
+            )
+            plan_id = plan["id"]
+
+            # Delete only the session for this specific day
+            await conn.execute(
+                "DELETE FROM planned_sessions WHERE plan_id = $1 AND day = $2",
+                plan_id,
+                session["day"],
+            )
+
+            # Insert the new session
+            row = await conn.fetchrow(
+                """
+                INSERT INTO planned_sessions (
+                    plan_id, day, session_type, distance_km, duration_min,
+                    effort_level, description, rationale, status,
+                    target_elevation_m, terrain_type
+                ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+                RETURNING *
+                """,
+                plan_id,
+                session["day"],
+                session["session_type"],
+                session.get("distance_km"),
+                session.get("duration_min"),
+                session.get("effort_level", "easy"),
+                session.get("description", ""),
+                session.get("rationale", ""),
+                session.get("status", "planned"),
+                session.get("target_elevation_m"),
+                session.get("terrain_type"),
+            )
+            session_id = row["id"]
+
+            for step in session.get("steps", []):
+                await conn.execute(
+                    """
+                    INSERT INTO workout_steps (
+                        session_id, "order", step_type, duration_type,
+                        duration_value, target_type, target_value_low,
+                        target_value_high, repeat_group, repeat_count, notes
+                    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+                    """,
+                    session_id,
+                    step.get("order", 0),
+                    step["step_type"],
+                    step["duration_type"],
+                    step.get("duration_value"),
+                    step.get("target_type"),
+                    step.get("target_value_low"),
+                    step.get("target_value_high"),
+                    step.get("repeat_group"),
+                    step.get("repeat_count"),
+                    step.get("notes"),
+                )
+
+
 async def update_session_status(
     pool: asyncpg.Pool,
     session_id: str,

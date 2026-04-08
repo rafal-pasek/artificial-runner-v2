@@ -7,7 +7,7 @@ from app.db.queries.plans import (
     get_sessions_for_day,
     delete_session_for_day,
     swap_sessions,
-    upsert_plan_with_sessions,
+    upsert_single_session,
 )
 from app.services.metrics import week_start
 
@@ -71,6 +71,4 @@ async def apply_plan_delta(
                 ],
             }
 
-            # Delete existing planned session for this day, then insert via upsert
-            await delete_session_for_day(pool, user_id, day)
-            await upsert_plan_with_sessions(pool, user_id, ws, [session_dict])
+            await upsert_single_session(pool, user_id, ws, session_dict)

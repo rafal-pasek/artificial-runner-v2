@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
+import { useFocusEffect } from "expo-router";
 import {
   View,
   Text,
@@ -74,31 +75,31 @@ export default function PlanScreen() {
   const [sessions, setSessions] = useState<PlannedSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const loadPlan = useCallback(async () => {
     try {
       const data = await getPlan();
       const allSessions = data.plan.flatMap((p) => p.sessions);
       setSessions(allSessions);
-    } catch {
-      // Plan not generated yet
+    } catch (e: any) {
+      setError(e?.message ?? "Failed to load plan");
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    loadPlan();
-  }, [loadPlan]);
+  useFocusEffect(loadPlan);
 
   async function handleGenerate() {
     setGenerating(true);
+    setError(null);
     try {
       const plans = await generateMultiWeekPlan();
       const allSessions = plans.flatMap((p) => p.sessions);
       setSessions(allSessions);
-    } catch {
-      // TODO: show error
+    } catch (e: any) {
+      setError(e?.message ?? "Failed to generate plan");
     } finally {
       setGenerating(false);
     }
@@ -236,6 +237,13 @@ export default function PlanScreen() {
               No session planned for this day.
             </Text>
           )}
+        </View>
+      )}
+
+      {/* Error display */}
+      {error && (
+        <View className="mx-4 mt-4 rounded-xl bg-red-950 border border-red-800 p-4">
+          <Text className="text-sm text-red-400">{error}</Text>
         </View>
       )}
 

@@ -120,6 +120,7 @@ def build_context_block(ctx: AthleteContext) -> str:
     lines.append(DISCIPLINE_INSTRUCTIONS.get(discipline, DISCIPLINE_INSTRUCTIONS["road"]))
     lines.append("")
     lines.append("=== ATHLETE CONTEXT ===")
+    lines.append(f"Today's date: {date.today().isoformat()}")
     lines.append(f"Name: {p.name or 'Unknown'}")
 
     if p.goal_race:

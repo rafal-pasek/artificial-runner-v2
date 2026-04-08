@@ -18,8 +18,15 @@ def _parse_chat_response(text: str) -> ChatResult:
     try:
         data = json.loads(cleaned)
     except json.JSONDecodeError:
-        # If JSON parsing fails, treat the whole response as plain text
-        return ChatResult(reply=text.strip(), plan_delta=None)
+        # LLM sometimes adds preamble before the JSON — try to extract it
+        match = re.search(r'\{.*\}', cleaned, re.DOTALL)
+        if match:
+            try:
+                data = json.loads(match.group())
+            except json.JSONDecodeError:
+                return ChatResult(reply=text.strip(), plan_delta=None)
+        else:
+            return ChatResult(reply=text.strip(), plan_delta=None)
 
     reply = data.get("reply", text)
     plan_action = data.get("planAction")
