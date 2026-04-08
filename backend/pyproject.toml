@@ -1,3 +1,6 @@
+[tool.setuptools.packages.find]
+include = ["app*"]
+
 [project]
 name = "artificial-runner-backend"
 version = "0.1.0"

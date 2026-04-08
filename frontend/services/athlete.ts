@@ -41,6 +41,19 @@ export async function updateProfile(data: Partial<User>): Promise<User> {
 }
 
 /**
+ * Sync Strava activities into the backend DB.
+ * Maps to: POST /api/strava/sync
+ */
+export async function syncStrava(): Promise<{ synced: number }> {
+  const res = await fetch(`${API_BASE}/api/strava/sync`, {
+    method: "POST",
+    headers: await authHeaders(),
+  });
+  if (!res.ok) throw new Error("Failed to sync Strava activities");
+  return res.json();
+}
+
+/**
  * Fetch the user's last 50 activities.
  * Maps to: GET /api/athlete/activities
  */

@@ -1,0 +1,2 @@
+[functions.strava-redirect]
+verify_jwt = false

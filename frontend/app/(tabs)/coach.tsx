@@ -8,6 +8,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Animated,
 } from "react-native";
 import type { Message } from "@/types";
 import { getConversation, sendMessage } from "@/services/coach";
@@ -123,6 +124,13 @@ export default function CoachScreen() {
         }
       />
 
+      {/* Typing indicator */}
+      {sending && (
+        <View className="px-4 pt-1 pb-2">
+          <TypingIndicator />
+        </View>
+      )}
+
       {/* Input bar */}
       <View className="flex-row items-end gap-2 px-4 pt-2 pb-2 border-t border-zinc-800">
         <TextInput
@@ -155,6 +163,43 @@ export default function CoachScreen() {
         </TouchableOpacity>
       </View>
     </KeyboardAvoidingView>
+  );
+}
+
+function TypingIndicator() {
+  const dot0 = useRef(new Animated.Value(0)).current;
+  const dot1 = useRef(new Animated.Value(0)).current;
+  const dot2 = useRef(new Animated.Value(0)).current;
+  const dots = [dot0, dot1, dot2];
+
+  useEffect(() => {
+    const animations = dots.map((dot, i) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(i * 150),
+          Animated.timing(dot, { toValue: 1, duration: 300, useNativeDriver: true }),
+          Animated.timing(dot, { toValue: 0, duration: 300, useNativeDriver: true }),
+          Animated.delay((dots.length - i) * 150),
+        ])
+      )
+    );
+    animations.forEach((a) => a.start());
+    return () => animations.forEach((a) => a.stop());
+  }, []);
+
+  return (
+    <View style={{ alignSelf: "flex-start", backgroundColor: "#18181b", borderWidth: 1, borderColor: "#3f3f46", borderRadius: 18, paddingHorizontal: 16, paddingVertical: 12, flexDirection: "row", alignItems: "center", gap: 6 }}>
+      {dots.map((dot, i) => (
+        <Animated.View
+          key={i}
+          style={{
+            width: 8, height: 8, borderRadius: 4, backgroundColor: "#a1a1aa",
+            opacity: dot,
+            transform: [{ translateY: dot.interpolate({ inputRange: [0, 1], outputRange: [0, -4] }) }],
+          }}
+        />
+      ))}
+    </View>
   );
 }
 

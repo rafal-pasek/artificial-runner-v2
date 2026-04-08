@@ -7,11 +7,13 @@ import {
   RefreshControl,
   TouchableOpacity,
 } from "react-native";
+import { useFocusEffect } from "expo-router";
 import { useAuth } from "@/lib/auth-context";
 import {
   fetchStravaActivities,
   type StravaActivity,
 } from "@/services/strava";
+import { syncStrava } from "@/services/athlete";
 import ActivityMap from "@/components/activity-map";
 
 function formatPace(secKm: number | null): string {
@@ -69,14 +71,19 @@ export default function ActivitiesScreen() {
     }
   }, [isStravaConnected]);
 
-  useEffect(() => {
-    loadActivities();
-  }, [loadActivities]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!isStravaConnected) return;
+      // Sync in background, then load — don't block the UI
+      syncStrava().catch(() => {}).finally(() => loadActivities());
+    }, [isStravaConnected])
+  );
 
   function onRefresh() {
     setRefreshing(true);
     loadActivities();
   }
+
 
   if (!isStravaConnected) {
     return (
