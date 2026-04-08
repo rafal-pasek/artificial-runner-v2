@@ -1,7 +1,26 @@
 import json
+import logging
 import re
 
+_VALID_STEP_TYPES = {"warmup", "work", "recovery", "rest", "cooldown"}
+_STEP_TYPE_MAP = {
+    "run": "work",
+    "jog": "work",
+    "interval": "work",
+    "sprint": "work",
+    "main": "work",
+    "walk": "recovery",
+    "rest_step": "rest",
+}
+
+def _normalize_step_type(raw: str) -> str:
+    if raw in _VALID_STEP_TYPES:
+        return raw
+    return _STEP_TYPE_MAP.get(raw, "work")
+
 import asyncpg
+
+logger = logging.getLogger(__name__)
 
 from app.models.schemas import AthleteContext, ChatResult, PlanDelta, PlanDeltaAction, PlannedSessionInput, WorkoutStepInput
 from app.coach.llm import chat_with_history
@@ -41,9 +60,10 @@ def _parse_chat_response(text: str) -> ChatResult:
                 s = a["session"]
                 steps = []
                 for st in s.get("steps", []):
+                    step_type = _normalize_step_type(st.get("stepType", st.get("step_type", "work")))
                     steps.append(WorkoutStepInput(
                         order=st.get("order", 0),
-                        step_type=st.get("stepType", st.get("step_type", "work")),
+                        step_type=step_type,
                         duration_type=st.get("durationType", st.get("duration_type", "open")),
                         duration_value=st.get("durationValue", st.get("duration_value")),
                         target_type=st.get("targetType", st.get("target_type")),
@@ -102,6 +122,14 @@ async def handle_chat(
 
     # Apply plan delta if present
     if result.plan_delta:
-        await apply_plan_delta(pool, user_id, result.plan_delta)
+        actions = result.plan_delta.actions
+        logger.info("plan_delta parsed: %d action(s): %s", len(actions), [a.type for a in actions])
+        try:
+            await apply_plan_delta(pool, user_id, result.plan_delta)
+            logger.info("plan_delta applied successfully")
+        except Exception:
+            logger.exception("plan_delta apply failed")
+    else:
+        logger.info("plan_delta: None (no plan changes)")
 
     return result

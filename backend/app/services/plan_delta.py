@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 
 import asyncpg
@@ -10,6 +11,8 @@ from app.db.queries.plans import (
     upsert_single_session,
 )
 from app.services.metrics import week_start
+
+logger = logging.getLogger(__name__)
 
 
 async def apply_plan_delta(
@@ -34,8 +37,13 @@ async def apply_plan_delta(
             day_b = date.fromisoformat(action.day_b)
             await swap_sessions(pool, user_id, day_a, day_b)
 
-        elif action.type == "update" and action.day and action.session:
-            day = date.fromisoformat(action.day)
+        elif action.type == "update" and action.session:
+            action_day = action.day or action.session.day
+            if not action_day:
+                logger.warning("update action missing day, skipping")
+                continue
+            day = date.fromisoformat(action_day)
+            logger.info("applying update: day=%s session_type=%s distance=%s duration=%s", day, action.session.session_type, action.session.distance_km, action.session.duration_min)
             # Check for locked sessions
             sessions = await get_sessions_for_day(pool, user_id, day)
             locked = [s for s in sessions if s["status"] in ("completed", "skipped")]

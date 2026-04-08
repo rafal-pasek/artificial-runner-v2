@@ -1,4 +1,5 @@
 import * as WebBrowser from "expo-web-browser";
+import { Platform } from "react-native";
 import { supabase } from "@/lib/supabase";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -15,8 +16,12 @@ export async function linkStrava(): Promise<{
   athleteId: string;
   athleteName: string;
 }> {
-  // The Edge Function redirects back to the app via deep link
-  const appRedirectUri = "artificialrunner://redirect";
+  const isWeb = Platform.OS === "web";
+  // On web, redirect back to the app's own strava-callback route.
+  // On native, use the deep link scheme.
+  const appRedirectUri = isWeb
+    ? `${window.location.origin}/strava-callback`
+    : "artificialrunner://redirect";
 
   const authUrl =
     `https://www.strava.com/oauth/authorize?` +
@@ -24,7 +29,15 @@ export async function linkStrava(): Promise<{
     `&redirect_uri=${encodeURIComponent(STRAVA_REDIRECT_URI)}` +
     `&response_type=code` +
     `&scope=read,activity:read_all` +
-    `&approval_prompt=auto`;
+    `&approval_prompt=force` +
+    `&state=${encodeURIComponent(appRedirectUri)}`;
+
+  if (isWeb) {
+    // On web, redirect the whole page — popups get blocked and deep links don't work.
+    window.location.href = authUrl;
+    // This promise never resolves; the page navigates away.
+    return new Promise(() => {});
+  }
 
   const result = await WebBrowser.openAuthSessionAsync(authUrl, appRedirectUri);
 

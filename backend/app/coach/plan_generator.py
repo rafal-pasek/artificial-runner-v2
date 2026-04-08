@@ -19,6 +19,22 @@ from app.services.metrics import week_start
 MAX_WEEKS = 24
 BATCH_SIZE = 4
 
+_VALID_STEP_TYPES = {"warmup", "work", "recovery", "rest", "cooldown"}
+_STEP_TYPE_MAP = {
+    "run": "work",
+    "jog": "work",
+    "interval": "work",
+    "sprint": "work",
+    "main": "work",
+    "walk": "recovery",
+    "rest_step": "rest",
+}
+
+def _normalize_step_type(raw: str) -> str:
+    if raw in _VALID_STEP_TYPES:
+        return raw
+    return _STEP_TYPE_MAP.get(raw, "work")
+
 
 def _parse_json(text: str):
     """Strip markdown fences and parse JSON."""
@@ -42,7 +58,7 @@ def _normalize_session(sess: dict) -> dict:
         "steps": [
             {
                 "order": s.get("order", i),
-                "step_type": s.get("stepType", s.get("step_type", "work")),
+                "step_type": _normalize_step_type(s.get("stepType", s.get("step_type", "work"))),
                 "duration_type": s.get("durationType", s.get("duration_type", "open")),
                 "duration_value": s.get("durationValue", s.get("duration_value")),
                 "target_type": s.get("targetType", s.get("target_type")),

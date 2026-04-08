@@ -13,31 +13,50 @@ DISCIPLINE_INSTRUCTIONS = {
     "mixed": "This athlete trains across road and trail. Combine pace-based targets for road sessions with effort-based coaching for trail/off-road work. Include vertical gain targets where relevant. Prescribe hill repeats and technical terrain sessions as appropriate. Allowed session types: easy | tempo | long | intervals | rest | cross | hill_repeats | vertical | technical | back_to_back_long.",
 }
 
-STEPS_SCHEMA = """Each session must include a "steps" array of structured workout steps. Rules:
+STEPS_SCHEMA = """Each session must include a "steps" array of structured workout steps.
+
+CRITICAL STEP RULES:
+- NEVER use durationType "open" -- always specify "time" (seconds) or "distance" (meters)
+- ALWAYS provide targetValueLow and targetValueHigh (pace in sec/km, or HR in bpm) -- never leave both null
+- targetType must be "pace" or "heartRate" -- never "open" or null for running steps
+
+Session structure by type:
 - Rest days: empty steps array []
-- Easy runs: single work step with pace or HR target
-- Intervals: warmup step + repeat group (work + recovery steps with same repeatGroup number, repeatCount on first step of group) + cooldown step
-- Tempo: warmup step + work step at tempo pace + cooldown step
-- Long runs: single work step with open or easy pace target
+- Easy run: 1 work step. durationType "distance", durationValue in meters. targetType "pace" with easy pace range.
+- Long run: 1 work step. durationType "distance", durationValue in meters. targetType "pace" with easy/aerobic pace range.
+- Tempo: warmup (10min) + work step at tempo pace + cooldown (10min). All steps use durationType "time" or "distance" with pace targets.
+- Intervals: warmup (10min) + repeat group (work step + recovery step with same repeatGroup, repeatCount on work step) + cooldown (10min).
 
 Each step object must have:
 - order: integer starting from 0
-- stepType: one of "warmup" | "work" | "recovery" | "rest" | "cooldown"
-- durationType: one of "time" | "distance" | "open"
-- durationValue: number (seconds if time, meters if distance) or null if open
-- targetType: one of "pace" | "heartRate" | "open" | null
-- targetValueLow: number (sec/km or bpm) or null
-- targetValueHigh: number (sec/km or bpm) or null
-- repeatGroup: integer (steps with same repeatGroup are looped together) or null
-- repeatCount: integer (number of repeats, only on the FIRST step of a repeat group) or null
-- notes: string or null
+- stepType: one of "warmup" | "work" | "recovery" | "rest" | "cooldown" (use "work" for any running/effort step)
+- durationType: "time" (seconds) or "distance" (meters) -- NEVER "open"
+- durationValue: number, always required (e.g. 1800 for 30min, 5000 for 5km)
+- targetType: "pace" or "heartRate" -- NEVER null or "open"
+- targetValueLow: number, always required (sec/km for pace, bpm for HR)
+- targetValueHigh: number, always required (sec/km for pace, bpm for HR)
+- repeatGroup: integer or null
+- repeatCount: integer (only on first step of repeat group) or null
+- notes: string describing the step
 
-Example interval session steps:
+Example easy run (5km at easy pace ~6:00-6:30/km = 360-390 sec/km):
+[
+  {"order":0,"stepType":"work","durationType":"distance","durationValue":5000,"targetType":"pace","targetValueLow":360,"targetValueHigh":390,"repeatGroup":null,"repeatCount":null,"notes":"Easy conversational pace"}
+]
+
+Example interval session (8x400m):
 [
   {"order":0,"stepType":"warmup","durationType":"time","durationValue":600,"targetType":"heartRate","targetValueLow":130,"targetValueHigh":145,"repeatGroup":null,"repeatCount":null,"notes":"Easy jog to warm up"},
   {"order":1,"stepType":"work","durationType":"distance","durationValue":400,"targetType":"pace","targetValueLow":210,"targetValueHigh":225,"repeatGroup":1,"repeatCount":8,"notes":"400m at 5K pace"},
-  {"order":2,"stepType":"recovery","durationType":"time","durationValue":90,"targetType":"open","targetValueLow":null,"targetValueHigh":null,"repeatGroup":1,"repeatCount":null,"notes":"Walk/jog recovery"},
+  {"order":2,"stepType":"recovery","durationType":"time","durationValue":90,"targetType":"heartRate","targetValueLow":110,"targetValueHigh":130,"repeatGroup":1,"repeatCount":null,"notes":"Walk/jog recovery"},
   {"order":3,"stepType":"cooldown","durationType":"time","durationValue":600,"targetType":"heartRate","targetValueLow":120,"targetValueHigh":140,"repeatGroup":null,"repeatCount":null,"notes":"Easy cooldown jog"}
+]
+
+Example tempo run (20min at tempo pace ~5:00/km = 300 sec/km):
+[
+  {"order":0,"stepType":"warmup","durationType":"time","durationValue":600,"targetType":"heartRate","targetValueLow":130,"targetValueHigh":145,"repeatGroup":null,"repeatCount":null,"notes":"Easy warm-up jog"},
+  {"order":1,"stepType":"work","durationType":"time","durationValue":1200,"targetType":"pace","targetValueLow":295,"targetValueHigh":310,"repeatGroup":null,"repeatCount":null,"notes":"Comfortably hard tempo effort"},
+  {"order":2,"stepType":"cooldown","durationType":"time","durationValue":600,"targetType":"heartRate","targetValueLow":120,"targetValueHigh":140,"repeatGroup":null,"repeatCount":null,"notes":"Easy cool-down jog"}
 ]"""
 
 SESSION_SCHEMA_FIELDS = """- day: ISO date string (e.g. "2026-03-09")
@@ -66,6 +85,13 @@ planAction delta action types:
 
 Locked sessions (status "completed" or "skipped") CANNOT be modified.
 
+SESSION UPDATE RULES:
+- NEVER use sessionType "easy" for a long run -- use "long"
+- NEVER use sessionType "easy" for intervals or speed work -- use "intervals"
+- NEVER use sessionType "easy" for tempo efforts -- use "tempo"
+- Every updated session MUST have either distanceKm or durationMin (not null)
+- Every updated session MUST have a non-empty steps array with pace or HR targets
+
 === RESPONSE FORMAT ===
 You MUST respond with valid JSON only. No markdown, no code fences.
 
@@ -79,7 +105,27 @@ If plan changes are needed:
   "reply": "your conversational response explaining the changes",
   "planAction": {
     "actions": [
-      { "type": "update", "day": "2026-03-12", "session": { ...full session... } }
+      {
+        "type": "update",
+        "day": "2026-03-12",
+        "session": {
+          "day": "2026-03-12",
+          "sessionType": "intervals",
+          "distanceKm": 10,
+          "durationMin": null,
+          "effortLevel": "hard",
+          "description": "8x400m at 5K pace",
+          "rationale": "Speed development",
+          "steps": [
+            {"order":0,"stepType":"warmup","durationType":"time","durationValue":600,"targetType":"heartRate","targetValueLow":130,"targetValueHigh":145,"repeatGroup":null,"repeatCount":null,"notes":"Easy jog"},
+            {"order":1,"stepType":"work","durationType":"distance","durationValue":400,"targetType":"pace","targetValueLow":210,"targetValueHigh":225,"repeatGroup":1,"repeatCount":8,"notes":"5K pace"},
+            {"order":2,"stepType":"recovery","durationType":"time","durationValue":90,"targetType":"heartRate","targetValueLow":110,"targetValueHigh":130,"repeatGroup":1,"repeatCount":null,"notes":"Jog recovery"},
+            {"order":3,"stepType":"cooldown","durationType":"time","durationValue":600,"targetType":"heartRate","targetValueLow":120,"targetValueHigh":140,"repeatGroup":null,"repeatCount":null,"notes":"Easy jog"}
+          ],
+          "targetElevationM": null,
+          "terrainType": null
+        }
+      }
     ],
     "explanation": "brief explanation"
   }
@@ -216,6 +262,15 @@ IMPORTANT RULES:
 - Use these EXACT dates for the "day" field
 - The athlete trains {avail} days/week, so include exactly {rest_count} rest days (sessionType "rest")
 {rest_note}
+- NEVER use sessionType "easy" for a long run -- use "long"
+- NEVER use sessionType "easy" for intervals or speed work -- use "intervals"
+- NEVER use sessionType "easy" for tempo efforts -- use "tempo"
+- A well-structured week must include variety: typically 1 long run, 1 quality session (intervals or tempo), and the rest easy or rest
+- Every training session MUST have either distanceKm or durationMin (not null)
+- Every training session MUST have a non-empty steps array with pace or HR targets
+- Easy runs MUST include a pace target (targetType "pace" with targetValueLow/targetValueHigh in sec/km)
+- Intervals MUST include warmup, repeat group (work+recovery), and cooldown steps
+- Long runs MUST include a target distance and an easy pace range
 
 {STEPS_SCHEMA}
 
@@ -318,6 +373,17 @@ You are generating detailed sessions for weeks {batch_start}-{batch_end} of a {t
 
 The athlete trains {avail} days/week, so include exactly {rest_count} rest days per week.
 
+SESSION TYPE RULES:
+- NEVER use sessionType "easy" for a long run -- use "long"
+- NEVER use sessionType "easy" for intervals or speed work -- use "intervals"
+- NEVER use sessionType "easy" for tempo efforts -- use "tempo"
+- A well-structured week must include variety: typically 1 long run, 1 quality session (intervals or tempo), and the rest easy or rest
+- Every training session MUST have either distanceKm or durationMin (not null)
+- Every training session MUST have a non-empty steps array with pace or HR targets
+- Easy runs MUST include a pace target (targetType "pace" with targetValueLow/targetValueHigh in sec/km)
+- Intervals MUST include warmup, repeat group (work+recovery), and cooldown steps
+- Long runs MUST include a target distance and an easy pace range
+
 {STEPS_SCHEMA}
 
 Each session must have:
@@ -336,7 +402,7 @@ IMPORTANT:
 
 
 def build_chat_system(ctx: AthleteContext) -> str:
-    return SYSTEM_PROMPT + "\n" + CHAT_SYSTEM_ADDITIONS
+    return SYSTEM_PROMPT + "\n" + CHAT_SYSTEM_ADDITIONS + "\n\n" + STEPS_SCHEMA + "\n\nSession fields for updates:\n" + SESSION_SCHEMA_FIELDS
 
 
 def build_chat_user(ctx: AthleteContext, user_message: str) -> str:
